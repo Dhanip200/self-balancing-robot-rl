@@ -1,0 +1,100 @@
+<mujoco model="self_balancing_robot">
+  <compiler angle="degree" autolimits="true"/>
+  <option timestep="0.002" gravity="0 0 -9.81"/>
+
+  <asset>
+    <mesh name="chassis_mesh" file="chassis.obj"/>
+    <mesh name="left_leg_mesh" file="left_leg.obj"/>
+    <mesh name="right_leg_mesh" file="right_leg.obj"/>
+    <mesh name="left_wheel_mesh" file="left_wheel.obj"/>
+    <mesh name="right_wheel_mesh" file="right_wheel.obj"/>
+    <texture type="2d" builtin="checker" name="grid" rgb1=".18 .2 .22" rgb2=".24 .26 .28" width="300" height="300"/>
+    <material name="grid" texture="grid" texrepeat="6 6" reflectance="0.1"/>
+  </asset>
+
+  <default>
+    <joint damping="0.001" frictionloss="0.001"/>
+    <geom friction="1.0 0.01 0.01"/>
+  </default>
+
+  <worldbody>
+    <light pos="0 0 1.5" dir="0 0 -1" diffuse="0.8 0.8 0.8"/>
+    <geom name="floor" type="plane" size="5 5 0.1" material="grid"/>
+
+    <!-- initial height: legs at rest, wheel radius ~0.043m, sits ~0.103m up -->
+    <body name="chassis" pos="0 0 0.103">
+      <freejoint/>
+      <inertial pos="-0.00013 -0.00175 0.03391" mass="0.1230"
+                fullinertia="1.542382e-04 1.717763e-04 1.940402e-04 -4.186331e-07 1.005337e-06 -1.669300e-06"/>
+      <geom name="chassis_visual" type="mesh" mesh="chassis_mesh" contype="0" conaffinity="0" rgba="0.7 0.7 0.75 1"/>
+      <geom name="chassis_collision" type="box" size="0.044 0.039 0.034" pos="0 0.001 0.033"
+            contype="1" conaffinity="1" rgba="1 0 0 0.15"/>
+      <site name="imu" pos="0 0 0" size="0.005"/>
+
+      <!-- leg pivot ("shoulder"): measured where left-leg-support meets left-cover, ~(44.3, 28.3, 43.8)mm.
+           This is a single-hinge approximation of the real 4-bar leg linkage -- see chat for why. -->
+      <body name="left_leg" pos="0 0 0">
+        <joint name="left_leg_hinge" type="hinge" pos="0.0443 0.0283 0.0438" axis="1 0 0" range="-45 45"/>
+        <inertial pos="0.05406 0.01817 -0.02943" mass="0.0611"
+                  fullinertia="1.018866e-04 8.568584e-05 2.957204e-05 2.471802e-06 6.597071e-06 -1.547484e-05"/>
+        <geom name="left_leg_visual" type="mesh" mesh="left_leg_mesh" contype="0" conaffinity="0" rgba="0.5 0.5 0.55 1"/>
+        <geom name="left_leg_collision" type="capsule" size="0.015" fromto="0.0443 0.0283 0.0438 0.0627 0.0058 -0.0609"
+              contype="1" conaffinity="1" rgba="0 0 1 0.15"/>
+
+        <body name="left_wheel" pos="0 0 0">
+          <joint name="left_wheel_hinge" type="hinge" pos="0.06270 0.00580 -0.06085" axis="1 0 0"/>
+          <inertial pos="0.06270 0.00580 -0.06085" mass="0.0387"
+                    fullinertia="4.441163e-05 2.250078e-05 2.250078e-05 9.5e-13 5.2e-13 3.1e-12"/>
+          <geom name="left_wheel_visual" type="mesh" mesh="left_wheel_mesh" contype="0" conaffinity="0" rgba="0.15 0.15 0.15 1"/>
+          <geom name="left_wheel_collision" type="cylinder" size="0.042 0.005" pos="0.06270 0.00580 -0.06085"
+                euler="0 90 0" contype="1" conaffinity="1" rgba="0 1 0 0.15"/>
+        </body>
+      </body>
+
+      <body name="right_leg" pos="0 0 0">
+        <joint name="right_leg_hinge" type="hinge" pos="-0.0443 0.0283 0.0438" axis="1 0 0" range="-45 45"/>
+        <inertial pos="-0.05406 0.01815 -0.02940" mass="0.0611"
+                  fullinertia="1.018243e-04 8.559935e-05 2.958952e-05 -2.461253e-06 -6.615192e-06 -1.549877e-05"/>
+        <geom name="right_leg_visual" type="mesh" mesh="right_leg_mesh" contype="0" conaffinity="0" rgba="0.5 0.5 0.55 1"/>
+        <geom name="right_leg_collision" type="capsule" size="0.015" fromto="-0.0443 0.0283 0.0438 -0.0627 0.0058 -0.0609"
+              contype="1" conaffinity="1" rgba="0 0 1 0.15"/>
+
+        <body name="right_wheel" pos="0 0 0">
+          <joint name="right_wheel_hinge" type="hinge" pos="-0.06270 0.00580 -0.06085" axis="1 0 0"/>
+          <inertial pos="-0.06270 0.00580 -0.06085" mass="0.0387"
+                    fullinertia="4.441163e-05 2.250078e-05 2.250078e-05 -9.5e-13 -5.2e-13 3.1e-12"/>
+          <geom name="right_wheel_visual" type="mesh" mesh="right_wheel_mesh" contype="0" conaffinity="0" rgba="0.15 0.15 0.15 1"/>
+          <geom name="right_wheel_collision" type="cylinder" size="0.042 0.005" pos="-0.06270 0.00580 -0.06085"
+                euler="0 90 0" contype="1" conaffinity="1" rgba="0 1 0 0.15"/>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <!-- 0.02 Nm was under-torqued for genuine recovery from real disturbances (verified via
+         gain/limit search: 0.06 + retuned gains roughly doubled survival time). 0.5 Nm (the
+         original placeholder) is still oversized for this CAD-only mass -- revisit once real
+         component masses are added. -->
+    <motor name="left_wheel_motor" joint="left_wheel_hinge" ctrlrange="-0.06 0.06" gear="1"/>
+    <motor name="right_wheel_motor" joint="right_wheel_hinge" ctrlrange="-0.06 0.06" gear="1"/>
+    <!-- ctrlrange is NOT auto-converted by compiler angle="degree" (unlike joint range) -- must be radians here -->
+    <!-- forcerange: unlimited by default -- with kp=5 and the leg's tiny inertia (~1e-4 kg*m^2),
+         a large commanded position jump (routine under exploration) could otherwise demand
+         far more torque than any real small hobby servo, causing physically-impossible
+         accelerations (observed: gyro spikes to ~140 rad/s in one 0.002s step, verified by
+         sampling random actions -- see chat). 0.4 Nm matches the wheel motor's realism scale. -->
+    <position name="left_leg_servo" joint="left_leg_hinge" ctrlrange="-0.7854 0.7854" kp="5" forcerange="-0.4 0.4"/>
+    <position name="right_leg_servo" joint="right_leg_hinge" ctrlrange="-0.7854 0.7854" kp="5" forcerange="-0.4 0.4"/>
+  </actuator>
+
+  <sensor>
+    <framequat name="imu_quat" objtype="site" objname="imu"/>
+    <gyro name="imu_gyro" site="imu"/>
+    <accelerometer name="imu_accel" site="imu"/>
+    <jointvel name="left_wheel_vel" joint="left_wheel_hinge"/>
+    <jointvel name="right_wheel_vel" joint="right_wheel_hinge"/>
+    <jointpos name="left_leg_pos" joint="left_leg_hinge"/>
+    <jointpos name="right_leg_pos" joint="right_leg_hinge"/>
+  </sensor>
+</mujoco>
